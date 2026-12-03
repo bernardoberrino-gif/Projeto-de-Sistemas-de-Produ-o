@@ -1,0 +1,444 @@
+{
+  "vv": [
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Validade topológica/geométrica (BRepCheck_Analyzer)",
+      "resultado": "399 sólidos, 0 inválidos",
+      "criterio": "0 inválidos",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Sólidos fechados e com volume positivo",
+      "resultado": "0 cascas abertas, 0 volumes ≤ 0",
+      "criterio": "0 e 0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Interferência entre conjuntos (pares com volume comum > 1 cm³)",
+      "resultado": "0 de 6 pares candidatos",
+      "criterio": "0 interferências",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Tudo dentro do galpão (64 × 42 m)",
+      "resultado": "0 peças fora",
+      "criterio": "0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Corredores de empilhadeira livres (largura 3 m+)",
+      "resultado": "0 peças invadindo; larguras ['3.5 m', '3.5 m']",
+      "criterio": "0 peças e largura ≥ 3 m",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Equipamentos de cada linha dentro da sua baia",
+      "resultado": "0 fora",
+      "criterio": "0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "AS-IS",
+      "nome": "Alcance das mãos do operador ativo ao tampo (BRepExtrema)",
+      "resultado": "BEOX-01: 43 mm, BEOX-03: 43 mm, BEOX-04: 43 mm, BEOX-05: 43 mm, BEOX-07: 43 mm, BEOX-08: 43 mm",
+      "criterio": "1–150 mm",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Conjunto de estações",
+      "resultado": "CAD 9 · DES 9",
+      "criterio": "conjuntos idênticos",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Grafo de fluxo do CAD = precedências observadas no log da DES",
+      "resultado": "16 arestas CAD, 16 no log; só CAD: —; só DES: —",
+      "criterio": "diferença simétrica vazia",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "BEOX-04 em série após BEOX-03",
+      "resultado": "207 obras com t_fila(04) = t_fim(03)",
+      "criterio": "aresta BEOX-03→04 no CAD e no log",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "BEOX-07 ∥ BEOX-08 após a máquina 7D",
+      "resultado": "210 obras com início simultâneo",
+      "criterio": "mesmo predecessor e início simultâneo",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Operadores por linha (CAD) = recursos da DES",
+      "resultado": "CAD {'6N': 3, '7C': 1, '7D': 2} · DES {'6N': 3, '7C': 1, '7D': 2}",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Máquinas automáticas sem operador (DES não usa o pool nelas)",
+      "resultado": "nenhum operador em MAQ-7C/MAQ-7D",
+      "criterio": "nenhum",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Manutenção preventiva ↔ quebras do BEOX-05",
+      "resultado": "quebras na DES: sim · armário TPM no CAD: não",
+      "criterio": "TPM presente ⇔ sem quebras",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Posições de buffer ≥ fila máxima simulada (cada estação)",
+      "resultado": "BEOX-01 2≥1; BEOX-02 2≥1; BEOX-03 2≥1; BEOX-04 4≥4; MAQ-7C 2≥0; BEOX-05 10≥10; MAQ-7D 2≥0; BEOX-07 2≥1; BEOX-08 2≥1",
+      "criterio": "todas atendidas",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Área de kits ≥ máximo de kits aguardando consolidação",
+      "resultado": "7D 10≥10; 7C 4≥2; 6N 8≥8",
+      "criterio": "todas atendidas",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Snapshot t* (dia 15, 13:05): obras no CAD = WIP da DES",
+      "resultado": "CAD 11 obras · DES WIP = 11",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Snapshot t*: paletes em fila no CAD = kits em fila na DES",
+      "resultado": "CAD 10 · DES 10 (BEOX-05: 9)",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Linhas cabem antes da área de kits",
+      "resultado": "fim das linhas: 7D: 20.8 m, 7C: 30.2 m, 6N: 30.6 m",
+      "criterio": "≤ 38.5 m",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Transporte desprezível frente ao takt (hipótese da DES)",
+      "resultado": "maior caminho 60.2 m → 1.00 min a 1 m/s = 2.1% do takt",
+      "criterio": "≤ 5% do takt",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "AS-IS",
+      "nome": "Andon de cada posto = classe de utilização simulada",
+      "resultado": "BEOX-01 88%→amarelo, BEOX-02 42%→verde, BEOX-03 40%→verde, BEOX-04 77%→verde, BEOX-05 100%→vermelho, BEOX-07 86%→amarelo, BEOX-08 56%→verde",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Exportação STEP",
+      "cenario": "AS-IS",
+      "nome": "eox_layout_asis.step: escrita, releitura e contagem de sólidos",
+      "resultado": "399 sólidos escritos, 399 relidos, válido=True, 6.7 MB",
+      "criterio": "escrita e leitura OK, mesma contagem, B-Rep válida",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Validade topológica/geométrica (BRepCheck_Analyzer)",
+      "resultado": "329 sólidos, 0 inválidos",
+      "criterio": "0 inválidos",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Sólidos fechados e com volume positivo",
+      "resultado": "0 cascas abertas, 0 volumes ≤ 0",
+      "criterio": "0 e 0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Interferência entre conjuntos (pares com volume comum > 1 cm³)",
+      "resultado": "0 de 6 pares candidatos",
+      "criterio": "0 interferências",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Tudo dentro do galpão (64 × 42 m)",
+      "resultado": "0 peças fora",
+      "criterio": "0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Corredores de empilhadeira livres (largura 3 m+)",
+      "resultado": "0 peças invadindo; larguras ['3.5 m', '3.5 m']",
+      "criterio": "0 peças e largura ≥ 3 m",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Equipamentos de cada linha dentro da sua baia",
+      "resultado": "0 fora",
+      "criterio": "0",
+      "ok": true
+    },
+    {
+      "grupo": "Verificação geométrica (B-Rep)",
+      "cenario": "TO-BE",
+      "nome": "Alcance das mãos do operador ativo ao tampo (BRepExtrema)",
+      "resultado": "BEOX-01: 43 mm, BEOX-02: 43 mm, BEOX-04: 43 mm, BEOX-05: 43 mm, BEOX-07: 43 mm, BEOX-08: 43 mm",
+      "criterio": "1–150 mm",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Conjunto de estações",
+      "resultado": "CAD 9 · DES 9",
+      "criterio": "conjuntos idênticos",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Grafo de fluxo do CAD = precedências observadas no log da DES",
+      "resultado": "17 arestas CAD, 17 no log; só CAD: —; só DES: —",
+      "criterio": "diferença simétrica vazia",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "BEOX-04 em paralelo: entra junto com o BEOX-01",
+      "resultado": "210 obras, t_fila(04) = t_fila(01) em todas",
+      "criterio": "ramos paralelos no CAD e início simultâneo no log",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "BEOX-07 ∥ BEOX-08 após a máquina 7D",
+      "resultado": "210 obras com início simultâneo",
+      "criterio": "mesmo predecessor e início simultâneo",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Operadores por linha (CAD) = recursos da DES",
+      "resultado": "CAD {'6N': 4, '7C': 1, '7D': 2} · DES {'6N': 4, '7C': 1, '7D': 2}",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Máquinas automáticas sem operador (DES não usa o pool nelas)",
+      "resultado": "nenhum operador em MAQ-7C/MAQ-7D",
+      "criterio": "nenhum",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência lógica CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Manutenção preventiva ↔ quebras do BEOX-05",
+      "resultado": "quebras na DES: não · armário TPM no CAD: sim",
+      "criterio": "TPM presente ⇔ sem quebras",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Posições de buffer ≥ fila máxima simulada (cada estação)",
+      "resultado": "BEOX-01 2≥1; BEOX-02 2≥1; BEOX-03 2≥1; BEOX-04 4≥4; MAQ-7C 2≥0; BEOX-05 2≥2; MAQ-7D 2≥0; BEOX-07 2≥1; BEOX-08 2≥1",
+      "criterio": "todas atendidas",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Área de kits ≥ máximo de kits aguardando consolidação",
+      "resultado": "7D 4≥4; 7C 4≥4; 6N 4≥4",
+      "criterio": "todas atendidas",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Snapshot t* (dia 20, 08:29): obras no CAD = WIP da DES",
+      "resultado": "CAD 5 obras · DES WIP = 5",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Snapshot t*: paletes em fila no CAD = kits em fila na DES",
+      "resultado": "CAD 5 · DES 5 (BEOX-05: 0)",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Linhas cabem antes da área de kits",
+      "resultado": "fim das linhas: 7D: 20.8 m, 7C: 25.7 m, 6N: 23.9 m",
+      "criterio": "≤ 38.5 m",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Transporte desprezível frente ao takt (hipótese da DES)",
+      "resultado": "maior caminho 60.2 m → 1.00 min a 1 m/s = 2.1% do takt",
+      "criterio": "≤ 5% do takt",
+      "ok": true
+    },
+    {
+      "grupo": "Coerência física CAD ↔ DES",
+      "cenario": "TO-BE",
+      "nome": "Andon de cada posto = classe de utilização simulada",
+      "resultado": "BEOX-01 88%→amarelo, BEOX-02 42%→verde, BEOX-03 40%→verde, BEOX-04 78%→verde, BEOX-05 93%→amarelo, BEOX-07 86%→amarelo, BEOX-08 56%→verde",
+      "criterio": "iguais",
+      "ok": true
+    },
+    {
+      "grupo": "Exportação STEP",
+      "cenario": "TO-BE",
+      "nome": "eox_layout_tobe.step: escrita, releitura e contagem de sólidos",
+      "resultado": "329 sólidos escritos, 329 relidos, válido=True, 6.4 MB",
+      "criterio": "escrita e leitura OK, mesma contagem, B-Rep válida",
+      "ok": true
+    }
+  ],
+  "metricas": {
+    "asis": {
+      "n_solidos": 399,
+      "n_pecas": 293,
+      "caminhos_m": {
+        "7D": 60.2,
+        "7C": 55.2,
+        "6N": 55.2
+      },
+      "distancia_total_m": 205.8,
+      "transporte_pct_takt": 2.09,
+      "area_wip_m2": 97.5,
+      "posicoes_buffer": {
+        "BEOX-01": 2,
+        "BEOX-02": 2,
+        "BEOX-03": 2,
+        "BEOX-04": 4,
+        "MAQ-7C": 2,
+        "BEOX-05": 10,
+        "MAQ-7D": 2,
+        "BEOX-07": 2,
+        "BEOX-08": 2
+      },
+      "posicoes_area_kit": {
+        "7D": 10,
+        "7C": 4,
+        "6N": 8
+      },
+      "comprimento_linhas_m": {
+        "7D": 20.8,
+        "7C": 30.2,
+        "6N": 30.6
+      },
+      "snapshot": {
+        "t_min": 7085.8,
+        "rotulo": "dia 15, 13:05",
+        "wip": 11,
+        "fila_05": 9,
+        "reparo_05": false
+      },
+      "n_solidos_step": 399,
+      "operadores_6n": 3,
+      "legenda": "3 operadores na 6N · BEOX-04 em série · quebras no BEOX-05 · snapshot dia 15, 13:05: WIP 11, fila BEOX-05 = 9"
+    },
+    "tobe": {
+      "n_solidos": 329,
+      "n_pecas": 252,
+      "caminhos_m": {
+        "7D": 60.2,
+        "7C": 55.2,
+        "6N": 60.2
+      },
+      "distancia_total_m": 252.3,
+      "transporte_pct_takt": 2.09,
+      "area_wip_m2": 62.4,
+      "posicoes_buffer": {
+        "BEOX-01": 2,
+        "BEOX-02": 2,
+        "BEOX-03": 2,
+        "BEOX-04": 4,
+        "MAQ-7C": 2,
+        "BEOX-05": 2,
+        "MAQ-7D": 2,
+        "BEOX-07": 2,
+        "BEOX-08": 2
+      },
+      "posicoes_area_kit": {
+        "7D": 4,
+        "7C": 4,
+        "6N": 4
+      },
+      "comprimento_linhas_m": {
+        "7D": 20.8,
+        "7C": 25.7,
+        "6N": 23.9
+      },
+      "snapshot": {
+        "t_min": 9209.4,
+        "rotulo": "dia 20, 08:29",
+        "wip": 5,
+        "fila_05": 0,
+        "reparo_05": false
+      },
+      "n_solidos_step": 329,
+      "operadores_6n": 4,
+      "legenda": "4 operadores na 6N · BEOX-04 em paralelo · manutenção preventiva · snapshot dia 20, 08:29: WIP 5, fila BEOX-05 = 0"
+    }
+  }
+}

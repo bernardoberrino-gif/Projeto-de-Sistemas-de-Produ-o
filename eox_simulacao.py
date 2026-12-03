@@ -6,27 +6,31 @@ eox_simulacao.py
 Simulação de Eventos Discretos (DES) da linha de montagem de elevadores EOX.
 
 O script roda o modelo em simpy para 4 cenários, calcula os KPIs, executa as
-verificações de V&V e grava um único arquivo HTML autocontido
-(``eox_simulacao.html``) com:
+verificações de V&V e grava um arquivo HTML autocontido
+(``resultados/simulacao/eox_simulacao.html``) com:
   * layout fabril animado em Canvas 2D (replay do log de eventos da simulação);
   * gráficos temporais (Plotly via CDN);
   * tabela comparativa de KPIs;
-  * seção de Verificação & Validação.
+  * comparação dos cenários por diferenças pareadas (números aleatórios comuns,
+    30 réplicas, IC com correção de Bonferroni);
+  * seção de Verificação & Validação;
+Grava também ``eox_simulacao_resultados.json`` com os números (sem o log da animação).
 
 Uso
 ---
     pip install simpy numpy
-    python eox_simulacao.py
-    # abre eox_simulacao.html no navegador
+    python eox_simulacao.py                 # saída em resultados/simulacao/
+    python eox_simulacao.py --saida outra/pasta
 
-O arquivo é gravado no diretório corrente. Não há caminhos absolutos nem dados
-de ambiente no código.
+Não há caminhos absolutos nem dados de ambiente no código.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import simpy
@@ -45,9 +49,18 @@ JANELA = T_FIM - T_AQUEC      # 8.640 min de medição
 
 SEED_PRINCIPAL = 42
 SEEDS_REPLICAS = (42, 43, 44, 45, 46)   # 5 réplicas para o IC 95 %
-T_STUDENT_975_GL4 = 2.776               # t(0,975; 4 g.l.)
 # Estudo de convergência do AS-IS: 40 réplicas independentes (seeds 42…81)
 SEEDS_CONVERGENCIA = tuple(range(42, 82))
+
+# Comparação de cenários por diferenças pareadas (CRN): 30 réplicas, a mesma
+# seed em todos os cenários. Cada comparação é "A − B" na réplica i.
+SEEDS_PAREADAS = tuple(range(42, 72))
+COMPARACOES = [
+    ("C2", "C1", "TO-BE − AS-IS"),
+    ("C3", "C2", "Demanda +20% − TO-BE"),
+    ("C4", "C2", "TO-BE −1 operador − TO-BE"),
+]
+ALFA_FAMILIA = 0.05           # erro tipo I da família de comparações (Bonferroni)
 
 # Quebras do BEOX-05 (AS-IS): processo de Poisson durante a operação
 MTBF_05 = 387.0               # min (tempo médio entre falhas)
@@ -63,6 +76,7 @@ FATOR_SATURACAO = 0.75
 
 AMOSTRAGEM_SERIES = 10.0      # min entre pontos das séries temporais
 N_AMOSTRAS_VV = 20_000        # amostras por distribuição na validação
+PASTA_SAIDA = "resultados/simulacao"
 ARQUIVO_SAIDA = "eox_simulacao.html"
 
 
@@ -322,7 +336,16 @@ class Modelo:
         self.cen = cen
         self.saturado = saturado
         self.env = simpy.Environment()
-        self.rng = np.random.default_rng(seed)       # gerador único da réplica
+        # Números aleatórios comuns (CRN): um fluxo independente para as chegadas,
+        # um para cada estação e dois para as quebras do BEOX-05. Assim, na mesma
+        # seed, a k-ésima operação de um posto recebe o mesmo tempo sorteado em
+        # todos os cenários, e a diferença entre cenários vem da lógica do
+        # sistema, não do acaso. É isso que permite comparar por diferenças pareadas.
+        fluxos = np.random.SeedSequence(seed).spawn(3 + len(ESTACOES))
+        self.rng_chegadas = np.random.default_rng(fluxos[0])
+        self.rng_falha = np.random.default_rng(fluxos[1])
+        self.rng_reparo = np.random.default_rng(fluxos[2])
+        self.rng_est = {e: np.random.default_rng(fluxos[3 + i]) for i, e in enumerate(ESTACOES)}
         # Recursos: cada posto/máquina é um recurso de capacidade 1;
         # os operadores da 6N formam um pool compartilhado entre os 4 postos.
         self.postos = {e: simpy.Resource(self.env, capacity=1) for e in ESTACOES}
@@ -356,7 +379,7 @@ class Modelo:
             if self.saturado:
                 intervalo = self.cen.takt * FATOR_SATURACAO
             else:
-                intervalo = self.cen.takt * self.rng.uniform(0.95, 1.05)
+                intervalo = self.cen.takt * self.rng_chegadas.uniform(0.95, 1.05)
             yield self.env.timeout(intervalo)
 
     def _elevador(self, j: int):
@@ -418,14 +441,14 @@ class Modelo:
         self.fila[est].add(env.now, -1)
         self.ocupado[est].set(env.now, 1)
 
-        duracao = DISTRIBUICOES[est].amostrar(self.rng)
+        duracao = DISTRIBUICOES[est].amostrar(self.rng_est[est])
         if est == "BEOX-05" and self.cen.quebras_05:
             # Quebras (Poisson): enquanto houver tempo restante na operação,
             # sorteia o tempo até a próxima falha; se a falha ocorre antes do
             # fim, acrescenta um reparo exponencial e continua.
             restante = duracao
             while True:
-                ttf = self.rng.exponential(MTBF_05)
+                ttf = self.rng_falha.exponential(MTBF_05)
                 if ttf >= restante:
                     yield env.timeout(restante)
                     break
@@ -433,7 +456,7 @@ class Modelo:
                 restante -= ttf
                 t0 = env.now
                 self.reparo_05.set(t0, 1)
-                yield env.timeout(self.rng.exponential(MTTR_05))
+                yield env.timeout(self.rng_reparo.exponential(MTTR_05))
                 self.reparo_05.set(env.now, 0)
                 self.reparos.append((t0, env.now))
         else:
@@ -677,11 +700,116 @@ def lei_de_little(kpis: dict[str, dict]) -> list[dict]:
     return out
 
 
-def intervalo_confianca(valores: list[float]) -> dict:
+def t_quantil(p: float, gl: float) -> float:
+    """Quantil p da t de Student com gl graus de liberdade (integração numérica
+    da densidade + bisseção; evita depender do scipy). Erro < 1e-6."""
+    if p == 0.5:
+        return 0.0
+    if p < 0.5:
+        return -t_quantil(1.0 - p, gl)
+    c = math.exp(math.lgamma((gl + 1) / 2) - math.lgamma(gl / 2)) / math.sqrt(gl * math.pi)
+
+    def cdf(x: float) -> float:
+        u = np.linspace(0.0, x, 4001)
+        f = c * (1 + u * u / gl) ** (-(gl + 1) / 2)
+        return 0.5 + float(np.sum((f[1:] + f[:-1]) * np.diff(u)) / 2)
+
+    lo, hi = 0.0, 1.0
+    while cdf(hi) < p:
+        lo, hi = hi, hi * 2
+    for _ in range(60):
+        meio = (lo + hi) / 2
+        lo, hi = (meio, hi) if cdf(meio) < p else (lo, meio)
+    return (lo + hi) / 2
+
+
+def intervalo_confianca(valores: list[float], conf: float = 0.95) -> dict:
     v = np.array(valores, dtype=float)
     media, s = float(v.mean()), float(v.std(ddof=1))
-    h = T_STUDENT_975_GL4 * s / math.sqrt(len(v))
-    return {"reps": [round(x, 3) for x in v], "media": media, "s": s, "lo": media - h, "hi": media + h, "h": h}
+    t = t_quantil(1 - (1 - conf) / 2, len(v) - 1)
+    h = t * s / math.sqrt(len(v))
+    return {"reps": [round(x, 3) for x in v], "media": media, "s": s, "lo": media - h, "hi": media + h,
+            "h": h, "t": t}
+
+
+# =============================================================================
+# 7b. COMPARAÇÃO DE CENÁRIOS POR DIFERENÇAS PAREADAS
+# -----------------------------------------------------------------------------
+# Para cada réplica i (mesma seed nos dois cenários, com fluxos de números
+# aleatórios sincronizados) calcula-se d_i = X_A,i − X_B,i. O IC da diferença é
+#     d̄ ± t(1 − α'/2; n−1) · s_d / √n,
+# com α' = α_família / nº de comparações (Bonferroni), de modo que as três
+# comparações juntas tenham confiança de pelo menos 95%. Se o IC não contém
+# zero, a diferença é significativa. Para mostrar o ganho do pareamento, o
+# mesmo contraste também é calculado como se as amostras fossem independentes
+# (IC de Welch), que é o que se faz ao comparar só "o intervalo de cada um".
+# =============================================================================
+METRICAS_PAREADAS = [
+    # (chave, rótulo, casas decimais, sentido "melhor": +1 maior, −1 menor)
+    ("capacidade", "Capacidade, sistema saturado (elev./dia)", 2, +1),
+    ("throughput", "Throughput com a demanda do cenário (elev./dia)", 2, +1),
+    ("lead", "Lead time do elevador (min)", 0, -1),
+    ("wip", "WIP médio (obras)", 1, -1),
+    ("ns", "Dias com ≥ 10 elevadores (%)", 0, +1),
+    ("u05", "Utilização do BEOX-05 (%)", 1, 0),
+]
+
+
+def _metricas_replica(cen: Cenario, seed: int) -> dict[str, float]:
+    k = calcular_kpis(Modelo(cen, seed).rodar())
+    ks = calcular_kpis(Modelo(cen, seed, saturado=True).rodar())
+    return {"capacidade": ks["throughput"], "throughput": k["throughput"], "lead": k["lead"]["elevador"],
+            "wip": k["wip_medio"], "ns": 100 * k["ns_meta10"], "u05": 100 * k["util"]["BEOX-05"]}
+
+
+def comparacao_pareada() -> dict:
+    reps = {cen.id: [_metricas_replica(cen, s) for s in SEEDS_PAREADAS] for cen in CENARIOS}
+    n = len(SEEDS_PAREADAS)
+    alfa = ALFA_FAMILIA / len(COMPARACOES)
+    t_par = t_quantil(1 - alfa / 2, n - 1)
+    linhas = []
+    for a, b, rotulo in COMPARACOES:
+        for chave, nome, dec, sentido in METRICAS_PAREADAS:
+            xa = np.array([r[chave] for r in reps[a]])
+            xb = np.array([r[chave] for r in reps[b]])
+            d = xa - xb
+            dm, sd = float(d.mean()), float(d.std(ddof=1))
+            h = t_par * sd / math.sqrt(n)
+            # mesmo contraste tratado como amostras independentes (Welch)
+            va, vb = float(xa.var(ddof=1)), float(xb.var(ddof=1))
+            ep_ind = math.sqrt((va + vb) / n)
+            if ep_ind > 0:
+                gl_w = (va / n + vb / n) ** 2 / ((va / n) ** 2 / (n - 1) + (vb / n) ** 2 / (n - 1))
+                h_ind = t_quantil(1 - alfa / 2, gl_w) * ep_ind
+            else:
+                h_ind = 0.0
+            rho = float(np.corrcoef(xa, xb)[0, 1]) if va > 0 and vb > 0 else float("nan")
+            red = 1 - sd ** 2 / (va + vb) if va + vb > 0 else float("nan")
+            if sd == 0 and dm == 0:
+                conclusao = "idênticos em todas as réplicas"
+            elif dm - h > 0:
+                conclusao = f"{a} maior que {b}"
+            elif dm + h < 0:
+                conclusao = f"{a} menor que {b}"
+            else:
+                conclusao = "diferença não significativa"
+            linhas.append({
+                "a": a, "b": b, "comparacao": rotulo, "metrica": chave, "nome": nome, "dec": dec,
+                "sentido": sentido, "media_a": float(xa.mean()), "media_b": float(xb.mean()),
+                "d_media": dm, "d_dp": sd, "lo": dm - h, "hi": dm + h, "h": h,
+                "lo_ind": dm - h_ind, "hi_ind": dm + h_ind, "h_ind": h_ind,
+                "rho": rho, "reducao_var": red,
+                "signif": bool(dm - h > 0 or dm + h < 0),
+                "signif_ind": bool(dm - h_ind > 0 or dm + h_ind < 0),
+                "conclusao": conclusao,
+                "a_maior": int((d > 0).sum()), "a_menor": int((d < 0).sum()),
+                "difs": np.round(d, 4).tolist(),
+            })
+    return {"seeds": list(SEEDS_PAREADAS), "n": n, "alfa_familia": ALFA_FAMILIA, "alfa_ind": alfa,
+            "t": t_par, "comparacoes": [{"a": a, "b": b, "rotulo": r} for a, b, r in COMPARACOES],
+            "metricas": [{"chave": c, "nome": nm, "dec": d, "sentido": s} for c, nm, d, s in METRICAS_PAREADAS],
+            "linhas": linhas,
+            "medias": {cid: {k: float(np.mean([r[k] for r in lst])) for k in lst[0]} for cid, lst in reps.items()}}
 
 
 # =============================================================================
@@ -719,8 +847,15 @@ def executar() -> dict:
     print("  Estudo de convergência do AS-IS…")
     convergencia = estudo_convergencia()
     print(f"    média de {len(SEEDS_CONVERGENCIA)} réplicas = {np.mean(convergencia['valores']):.3f}")
+    print(f"  Comparação pareada ({len(SEEDS_PAREADAS)} réplicas com números aleatórios comuns)…")
+    pareada = comparacao_pareada()
+    for l in pareada["linhas"]:
+        if l["metrica"] in ("capacidade", "lead"):
+            print(f"    {l['comparacao']:<28} {l['metrica']:<10} Δ = {l['d_media']:+.3f} "
+                  f"[{l['lo']:+.3f}; {l['hi']:+.3f}]  ({l['conclusao']})")
     print("  Validando distribuições…")
     return {
+        "pareada": pareada,
         "param": {
             "jornada": JORNADA, "takt": TAKT_BASE, "meta": META_DIARIA,
             "dias_aquec": DIAS_AQUECIMENTO, "dias_med": DIAS_MEDICAO,
@@ -756,15 +891,37 @@ def gerar_html(dados: dict) -> str:
     return HTML_TEMPLATE.replace("__DADOS__", js)
 
 
+def resumo_json(dados: dict) -> dict:
+    """Resultados numéricos sem o log de animação/séries (para consulta e diff no Git)."""
+    pareada = {k: v for k, v in dados["pareada"].items() if k != "linhas"}
+    pareada["linhas"] = [{k: v for k, v in l.items() if k != "difs"} for l in dados["pareada"]["linhas"]]
+    return {
+        "param": dados["param"],
+        "kpis": {cid: {k: v for k, v in kp.items()} for cid, kp in dados["kpis"].items()},
+        "ic_throughput_5_seeds": dados["ic"], "ic_capacidade_5_seeds": dados["ic_cap"],
+        "comparacao_pareada": pareada,
+        "vv_estrutural": dados["vv"]["estrutural"],
+        "vv_analitica": dados["vv"]["analitica"],
+        "lei_de_little": dados["vv"]["little"],
+    }
+
+
 def main() -> None:
+    ap = argparse.ArgumentParser(description="Simulação DES da linha de elevadores EOX")
+    ap.add_argument("--saida", default=PASTA_SAIDA, help="pasta de saída (relativa ou absoluta)")
+    args = ap.parse_args()
+    pasta = Path(args.saida)
+    pasta.mkdir(parents=True, exist_ok=True)
+
     print("Simulação DES — linha de elevadores EOX")
     dados = executar()
     html = gerar_html(dados)
-    with open(ARQUIVO_SAIDA, "w", encoding="utf-8") as fh:
-        fh.write(html)
+    (pasta / ARQUIVO_SAIDA).write_text(html, encoding="utf-8")
+    (pasta / "eox_simulacao_resultados.json").write_text(
+        json.dumps(resumo_json(dados), ensure_ascii=False, indent=1, default=float), encoding="utf-8")
     ok = sum(c["ok"] for c in dados["vv"]["estrutural"])
     print(f"  V&V estrutural: {ok}/{len(dados['vv']['estrutural'])} verificações OK")
-    print(f"Arquivo gerado: {ARQUIVO_SAIDA} ({len(html) / 1024:.0f} KB)")
+    print(f"Arquivos gerados em {pasta}/: {ARQUIVO_SAIDA} ({len(html) / 1024:.0f} KB) e eox_simulacao_resultados.json")
 
 
 # =============================================================================
@@ -860,7 +1017,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 </header>
 <nav>
   <a href="#sec-anim">Layout animado</a><a href="#sec-kpi">KPIs</a><a href="#sec-graf">Gráficos</a>
-  <a href="#sec-vv">V&amp;V</a><a href="#sec-prem">Premissas</a>
+  <a href="#sec-par">Comparação pareada</a><a href="#sec-vv">V&amp;V</a>
+  <a href="#sec-prem">Premissas</a>
 </nav>
 <main>
 
@@ -897,7 +1055,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <section id="sec-kpi">
   <h2>KPIs comparativos</h2>
-  <p class="sub">Janela de medição: 18 dias úteis após 3 dias de aquecimento. Seed 42; o intervalo de confiança usa as seeds 42–46. Em verde, o melhor valor de cada linha (quando "melhor" faz sentido).</p>
+  <p class="sub">Janela de medição: 18 dias úteis após 3 dias de aquecimento. Seed 42; o intervalo de confiança usa as seeds 42–46. A comparação estatística entre cenários está na seção <a href="#sec-par">Comparação pareada</a>. Em verde, o melhor valor de cada linha (quando "melhor" faz sentido).</p>
   <div class="tbl-wrap"><table id="tblKpi"></table></div>
   <div class="callout" id="leitura"></div>
 </section>
@@ -915,13 +1073,23 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </div>
 </section>
 
+<section id="sec-par">
+  <h2>Comparação dos cenários por diferenças pareadas</h2>
+  <p class="sub">Comparar só o intervalo de confiança de cada cenário desperdiça informação: se os dois intervalos se sobrepõem, não dá para concluir nada, mesmo quando um cenário é melhor em quase todas as réplicas. Aqui cada réplica roda os quatro cenários com a mesma seed e com fluxos de números aleatórios sincronizados (um por estação, um para as chegadas e dois para as quebras), de modo que a k-ésima operação de cada posto recebe o mesmo tempo sorteado em todos os cenários. Para cada réplica calcula-se a diferença d<sub>i</sub> = A<sub>i</sub> − B<sub>i</sub>, e o intervalo é feito sobre essas diferenças.</p>
+  <div class="controls"><label class="ctl">Indicador <select id="selMetPar"></select></label></div>
+  <div class="chart" id="gPar" style="height:300px"></div>
+  <p class="note" id="notaPar"></p>
+  <div class="tbl-wrap" style="margin-top:10px"><table id="tblPar"></table></div>
+  <div class="callout" id="leituraPar"></div>
+</section>
+
 <section id="sec-vv">
   <h2>Verificação &amp; validação</h2>
   <p class="sub">Verificação: o código faz o que o modelo conceitual diz? Validação: o modelo representa o sistema real e os dados de entrada?</p>
 
   <h3>1. Verificação estrutural</h3>
   <div class="tbl-wrap"><table id="tblEstr"></table></div>
-  <div class="card" style="margin-top:12px"><h3>Convergência do throughput AS-IS</h3><p>Throughput de cada réplica (pontos) e média acumulada (linha). A seed 42 isolada fica abaixo de 9,6 por acaso amostral; a média converge para o valor esperado.</p><div class="chart" id="gConv" style="height:280px"></div></div>
+  <div class="card" style="margin-top:12px"><h3>Convergência do throughput AS-IS</h3><p id="txtConv">Throughput de cada réplica (pontos) e média acumulada (linha).</p><div class="chart" id="gConv" style="height:280px"></div></div>
 
   <h3>2. Verificação analítica — utilização do BEOX-05</h3>
   <p class="note" style="margin-top:0">U<sub>teórica</sub> = tempo_ciclo / (takt × disponibilidade), com tempo_ciclo = E[Gamma] + E[paradas] + setup = 40,7 + 3,9 + 0,2 = 44,8 min e disponibilidade A = MTBF/(MTBF+MTTR). Se U<sub>teórica</sub> &gt; 100%, o posto satura e a utilização simulada esperada é 100%. A capacidade teórica é 480·A/tempo_ciclo.</p>
@@ -1027,7 +1195,7 @@ function tabelaKPI() {
   $('tblKpi').innerHTML = h + '</tbody>';
 
   const k1 = D.kpis.C1, k2 = D.kpis.C2, k3 = D.kpis.C3, k4 = D.kpis.C4;
-  $('leitura').innerHTML = `<b>Leitura rápida.</b> No AS-IS o BEOX-05 trabalha ${pct(k1.util['BEOX-05'], 0)} do tempo, com quebras, e a fila dele cresce durante toda a medição (máx. ${fmt(k1.fila_max['BEOX-05'], 0)} kits): a capacidade fica em ${fmt(k1.capacidade, 2)} elev./dia, abaixo da meta. `
+  $('leitura').innerHTML = `<b>Leitura rápida.</b> No AS-IS o BEOX-05 trabalha ${pct(k1.util['BEOX-05'], 0)} do tempo, com quebras, e a fila dele chega a ${fmt(k1.fila_max['BEOX-05'], 0)} kits na medição (média ${fmt(k1.fila_media['BEOX-05'], 1)}): a capacidade fica em ${fmt(k1.capacidade, 2)} elev./dia, abaixo da meta. `
     + `No TO-BE, sem quebras, a capacidade sobe para ${fmt(k2.capacidade, 2)} elev./dia; o throughput fica em ${fmt(k2.throughput, 2)} porque a produção é puxada pela demanda (10/dia) e o lead time do elevador cai de ${fmt(k1.lead.elevador, 0)} para ${fmt(k2.lead.elevador, 0)} min. `
     + `Com demanda +20% (C3), a capacidade instalada não acompanha: o sistema entrega ${fmt(k3.throughput, 2)} elev./dia e três postos saturam ao mesmo tempo (${k3.gargalos_util.join(', ')}). O BEOX-05 continua sendo a maior fila, e BEOX-01 e BEOX-07 passam a ser os próximos gargalos. `
     + `Tirar 1 operador da 6N no TO-BE (C4) mantém o throughput (${fmt(k4.throughput, 2)}), mas o pool passa a ${pct(k4.util_op6n, 0)} de ocupação e o lead time do kit 6N sobe de ${fmt(k2.lead['6N'], 0)} para ${fmt(k4.lead['6N'], 0)} min.`;
@@ -1129,10 +1297,14 @@ function vv() {
     }).join('') + '</tbody>';
   const ic1 = D.ic.C1;
   const contem = ic1.lo <= 9.6 && 9.6 <= ic1.hi;
-  $('tblIC').insertAdjacentHTML('afterend', `<p class="note">Cenário 1 (AS-IS): IC 95% do throughput diário = [${fmt(ic1.lo, 2)}; ${fmt(ic1.hi, 2)}] elev./dia — ${contem ? 'contém' : 'não contém'} o valor esperado de 9,6. ${D.ic.C1.hi < D.ic.C2.lo ? 'Os ICs de C1 e C2 não se sobrepõem: a diferença de throughput entre AS-IS e TO-BE é estatisticamente significativa (α = 5%).' : 'Os ICs de C1 e C2 se sobrepõem: com 5 réplicas a diferença de throughput não é conclusiva.'}</p>`);
+  $('tblIC').insertAdjacentHTML('afterend', `<p class="note">Cenário 1 (AS-IS): IC 95% do throughput diário = [${fmt(ic1.lo, 2)}; ${fmt(ic1.hi, 2)}] elev./dia — ${contem ? 'contém' : 'não contém'} o valor esperado de 9,6. ${D.ic.C1.hi < D.ic.C2.lo ? 'Os ICs de C1 e C2 não se sobrepõem: a diferença de throughput entre AS-IS e TO-BE é estatisticamente significativa (α = 5%).' : 'Os ICs de C1 e C2 se sobrepõem: olhando só o intervalo de cada cenário, a diferença de throughput não é conclusiva.'} A conclusão estatística entre cenários vem da <a href="#sec-par">comparação pareada</a>, não da sobreposição destes intervalos.</p>`);
 
-  if (!window.Plotly) return;
   const cv = V.convergencia;
+  {
+    const mc = cv.valores.reduce((a, b) => a + b, 0) / cv.valores.length, s42 = D.kpis.C1.throughput;
+    $('txtConv').textContent = `Throughput de cada réplica (pontos) e média acumulada (linha). A seed ${P.seed} isolada dá ${fmt(s42, 2)} elev./dia; a média das ${cv.valores.length} réplicas converge para ${fmt(mc, 2)}, perto do valor esperado de 9,6.`;
+  }
+  if (!window.Plotly) return;
   Plotly.newPlot('gConv', [
     {x: cv.seeds, y: cv.valores, mode: 'markers', name: 'Throughput da réplica', marker: {color: '#9ec1ee', size: 8, line: {color: '#fcfcfb', width: 1.5}}, hovertemplate: 'seed %{x}: %{y:.2f}<extra></extra>'},
     {x: cv.seeds, y: cv.media_acum, mode: 'lines', name: 'Média acumulada', line: {color: CORES_CEN[0], width: 2}, hovertemplate: 'média: %{y:.3f}<extra></extra>'},
@@ -1163,7 +1335,7 @@ function premissas() {
     'BEOX-05: Gamma(40,7; 9,0) + paradas curtas Exp(3,9) em toda operação + setup fixo de 0,2 min (média 44,8 min). No AS-IS, durante a operação, sorteia-se o tempo até a próxima falha ~ Exp(MTBF = 387 min); se a falha ocorre antes do fim, soma-se um reparo ~ Exp(MTTR = 44,35 min) e o sorteio se repete para o tempo restante. A utilização do BEOX-05 inclui o tempo em reparo.',
     'Linha 7D: após a máquina automática, o kit se divide entre BEOX-07 e BEOX-08 (em paralelo) e só fica pronto quando os dois terminam.',
     `Capacidade = throughput com o sistema saturado (chegadas a cada ${fmt(P.fator_sat * 100, 0)}% do takt, de modo que nunca falte trabalho na frente do gargalo). Throughput = elevadores completos por dia com a demanda do cenário; quando a capacidade supera a demanda, o throughput fica limitado pela própria demanda.`,
-    'Gerador numpy.random.default_rng(seed) único por réplica; seed 42 é a principal; as seeds 43 a 46 completam as 5 réplicas do IC; as seeds 42 a 81 são usadas no estudo de convergência.',
+    'Números aleatórios comuns: cada réplica cria, a partir da seed, fluxos independentes (numpy SeedSequence.spawn) para as chegadas, para cada estação e para falha/reparo do BEOX-05. Seed 42 é a principal; as seeds 43 a 46 completam as 5 réplicas do IC por cenário; as seeds 42 a 71 (30 réplicas) são usadas na comparação pareada; as seeds 42 a 81 no estudo de convergência.',
     'Nível de serviço: % dos 18 dias de medição com produção diária ≥ 10 (meta) e, separadamente, ≥ demanda do cenário (12 no C3).',
   ];
   $('premissas').innerHTML = itens.map(t => `<li>${t}</li>`).join('');
@@ -1513,12 +1685,75 @@ function iniciarAnimacao() {
   requestAnimationFrame(loop);
 }
 
+
+/* ===================== comparação pareada ===================== */
+function pareada() {
+  const PR = D.pareada, COMP = PR.comparacoes, MET = PR.metricas;
+  const linha = (a, b, m) => PR.linhas.find(l => l.a === a && l.b === b && l.metrica === m);
+  const sinal = (v, d) => { const r = Number(Math.abs(v).toFixed(d)); return (r === 0 ? '' : v > 0 ? '+' : '−') + fmt(Math.abs(v), d); };
+  const iv = (lo, hi, d) => `[${sinal(lo, d)}; ${sinal(hi, d)}]`;
+  const conf = Math.round((1 - PR.alfa_ind) * 1000) / 10;
+  $('notaPar').innerHTML = `${PR.n} réplicas pareadas (seeds ${PR.seeds[0]}–${PR.seeds[PR.seeds.length - 1]}). IC da diferença = d̄ ± t·s<sub>d</sub>/√n, com t<sub>${fmt(1 - PR.alfa_ind / 2, 4)}; ${PR.n - 1}</sub> = ${fmt(PR.t, 3)} (Bonferroni: ${COMP.length} comparações a ${fmt(conf, 1)}% cada, confiança conjunta ≥ ${fmt((1 - PR.alfa_familia) * 100, 0)}%). `
+    + `No gráfico, cada ponto é uma réplica; a barra escura é o IC pareado e a barra clara é o IC que se obteria tratando os cenários como amostras independentes (Welch). Se o IC não cruza o zero, a diferença é significativa.`;
+
+  let h = '<thead><tr><th>Indicador</th><th>Média A</th><th>Média B</th><th>Δ = A − B</th><th>IC pareado</th><th>IC se independentes</th><th>Correlação A×B</th><th>Redução de variância</th><th>Réplicas A&gt;B / A&lt;B</th><th>Conclusão</th></tr></thead><tbody>';
+  COMP.forEach(c => {
+    const ia = CEN.findIndex(x => x.id === c.a), ib = CEN.findIndex(x => x.id === c.b);
+    h += `<tr class="grp"><td colspan="10">${sw(ia)}${c.a} − ${sw(ib)}${c.b} · ${c.rotulo}</td></tr>`;
+    MET.forEach(m => {
+      const l = linha(c.a, c.b, m.chave), d = m.dec;
+      const cls = l.signif ? (m.sentido === 0 ? '' : ((l.d_media > 0) === (m.sentido > 0) ? 'ok' : 'fail')) : 'muted';
+      h += `<tr><td>${m.nome}</td><td>${fmt(l.media_a, d)}</td><td>${fmt(l.media_b, d)}</td><td><b>${sinal(l.d_media, d)}</b></td>
+        <td>${iv(l.lo, l.hi, d)}</td><td class="muted">${iv(l.lo_ind, l.hi_ind, d)}${l.signif && !l.signif_ind ? ' <span class="warn" title="Só o pareamento detecta a diferença">◆</span>' : ''}</td>
+        <td>${Number.isNaN(l.rho) || l.rho === null ? '—' : fmt(l.rho, 2)}</td><td>${l.reducao_var === null || Number.isNaN(l.reducao_var) ? '—' : pct(l.reducao_var, 0)}</td>
+        <td>${l.a_maior} / ${l.a_menor}</td><td class="${cls}" style="text-align:left">${l.conclusao}</td></tr>`;
+    });
+  });
+  $('tblPar').innerHTML = h + '</tbody>';
+  $('tblPar').insertAdjacentHTML('afterend', '<p class="note">Redução de variância = 1 − Var(d)/[Var(A) + Var(B)]: quanto a sincronização dos números aleatórios estreitou o intervalo. ◆ = diferença que o IC pareado detecta e a comparação por intervalos independentes não detectaria. Verde/vermelho indicam se a diferença significativa é melhora ou piora para o cenário A.</p>');
+
+  const cap = linha('C2', 'C1', 'capacidade'), lt = linha('C2', 'C1', 'lead');
+  const c3 = linha('C3', 'C2', 'capacidade'), c3l = linha('C3', 'C2', 'lead');
+  const c4 = linha('C4', 'C2', 'capacidade'), c4l = linha('C4', 'C2', 'lead');
+  $('leituraPar').innerHTML = `<b>Leitura.</b> O TO-BE aumenta a capacidade em ${sinal(cap.d_media, 2)} elev./dia (IC ${iv(cap.lo, cap.hi, 2)}) e ${lt.d_media < 0 ? 'reduz' : 'aumenta'} o lead time do elevador em ${fmt(Math.abs(lt.d_media), 0)} min (IC ${iv(lt.lo, lt.hi, 0)}); o TO-BE foi melhor em ${cap.a_maior} de ${PR.n} réplicas na capacidade. `
+    + `Com demanda +20% a capacidade ${c3.signif ? 'muda' : 'não muda de forma significativa'} (Δ ${sinal(c3.d_media, 2)}, IC ${iv(c3.lo, c3.hi, 2)}), porque o gargalo é o mesmo; o que piora é o lead time, ${sinal(c3l.d_media, 0)} min. `
+    + `Tirar um operador da 6N (C4) ${c4.signif ? 'altera' : 'não altera de forma significativa'} a capacidade (Δ ${sinal(c4.d_media, 2)}, IC ${iv(c4.lo, c4.hi, 2)}) e muda o lead time do elevador em ${sinal(c4l.d_media, 1)} min (IC ${iv(c4l.lo, c4l.hi, 1)}).`;
+
+  const sel = $('selMetPar');
+  sel.innerHTML = MET.map(m => `<option value="${m.chave}">${m.nome}</option>`).join('');
+  const desenhar = () => {
+    if (!window.Plotly) return;
+    const m = MET.find(x => x.chave === sel.value);
+    const tr = [];
+    COMP.forEach((c, k) => {
+      const l = linha(c.a, c.b, m.chave), ia = CEN.findIndex(x => x.id === c.a);
+      const yc = COMP.length - 1 - k;
+      const jit = l.difs.map((_, i) => yc + 0.28 + ((i * 37) % 17 - 8) / 8 * 0.08);
+      tr.push({x: l.difs, y: jit, mode: 'markers', type: 'scatter', showlegend: k === 0, name: 'Réplica',
+        marker: {color: CORES_CEN[ia], size: 6, opacity: 0.55}, hovertemplate: 'Δ = %{x:.3f}<extra>' + c.a + ' − ' + c.b + '</extra>'});
+      tr.push({x: [l.lo_ind, l.hi_ind], y: [yc - 0.12, yc - 0.12], mode: 'lines', showlegend: k === 0, name: 'IC se independentes',
+        line: {color: '#c9c8c2', width: 7}, hoverinfo: 'skip'});
+      tr.push({x: [l.lo, l.hi], y: [yc, yc], mode: 'lines', showlegend: k === 0, name: 'IC pareado',
+        line: {color: '#1c4f91', width: 7}, hovertemplate: `IC pareado: [${fmt(l.lo, 3)}; ${fmt(l.hi, 3)}]<extra></extra>`});
+      tr.push({x: [l.d_media], y: [yc], mode: 'markers', showlegend: false, marker: {color: '#fff', size: 9, line: {color: '#1c4f91', width: 2}},
+        hovertemplate: `Δ médio: ${fmt(l.d_media, 3)}<extra></extra>`});
+    });
+    Plotly.newPlot('gPar', tr, lay({hovermode: 'closest', margin: {l: 190, r: 16, t: 40, b: 44},
+      xaxis: {title: 'Diferença A − B (' + m.nome + ')', zeroline: true, zerolinecolor: '#52514e', zerolinewidth: 1.2},
+      yaxis: {tickvals: COMP.map((_, k) => COMP.length - 1 - k), ticktext: COMP.map(c => `${c.a} − ${c.b}`), range: [-0.6, COMP.length - 0.3]}}), CFG);
+  };
+  sel.onchange = desenhar;
+  desenhar();
+}
+
+
 /* ===================== inicialização ===================== */
 tabelaKPI();
 premissas();
 iniciarAnimacao();
 const temPlotly = graficos();
 vv();
+pareada();
 </script>
 </body>
 </html>
