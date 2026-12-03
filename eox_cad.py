@@ -24,8 +24,8 @@ e roda o modelo DES (seed 42) para cada cenário. Daí vêm:
 O grafo de fluxo do CAD é escrito aqui de forma independente e depois
 conferido contra as precedências observadas no log da simulação (V&V).
 
-Saídas (pasta ``cad_saida/``)
------------------------------
+Saídas (pasta ``resultados/cad/``)
+----------------------------------
 * ``eox_layout_asis.step`` e ``eox_layout_tobe.step`` — montagens STEP AP214 com
   nome e cor de cada peça;
 * imagens PNG das vistas (isométrica, planta, detalhes) e comparativos;
@@ -1576,11 +1576,11 @@ figcaption{{font-size:12px;color:#8a8984}}.kpi{{display:flex;gap:12px;flex-wrap:
 # =============================================================================
 def main() -> None:
     ap = argparse.ArgumentParser(description="CAD 3D B-Rep dos layouts AS-IS e TO-BE da linha EOX")
-    ap.add_argument("--saida", default="cad_saida", help="pasta de saída (relativa)")
+    ap.add_argument("--saida", default="resultados/cad", help="pasta de saída (relativa)")
     ap.add_argument("--sem-imagens", action="store_true", help="não renderiza as imagens")
     args = ap.parse_args()
     pasta = Path(args.saida)
-    pasta.mkdir(exist_ok=True)
+    pasta.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
     bib = Biblioteca()

@@ -1,0 +1,130 @@
+Title: STEP Export Journal (Autodesk Inventor)
+==============================================================================
+Translating To:     D:\Inventor\other\amada\Amada 100-3 Bending Machine.stp
+
+==============================================================================
+
+Translation phase:
+
+*** Warning (LPIR_API_ERROR) ***
+Error in the API function: api_split_periodic_faces;
+Problem description: inconsistent containment of intersection curve
+
+==============================================================================
+STEP File Header Section Entities:
+------------------------------------------------------------------------------
+
+File_description:
+=================
+
+description: 
+
+implementation_level: 2;1
+
+File_name:
+==========
+
+name: D:\Inventor\other\amada\Amada 100-3 Bending Machine.stp
+
+time_stamp: 2013-07-08T08:40:36
+
+author: Tóth-György Nándor
+
+organization: 
+
+preprocessor_version: Autodesk Inventor 9
+
+originating_system: Autodesk Inventor 9
+
+authorization: 
+
+File_schema:
+============
+
+schema_identifiers: AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }
+
+==============================================================================
+Entity Summary for Data Section:
+------------------------------------------------------------------------------
+ Type        Entity Name                                            Count
+------------------------------------------------------------------------------
+ 8002        axis2_placement_3d                                     24241
+ 8008        brep_with_voids                                            4
+ 8010        b_spline_curve_with_knots                                966
+ 8012        b_spline_surface_with_knots                             1272
+ 8013        cartesian_point                                        157240
+ 8017        circle                                                 12738
+ 8018        closed_shell                                             138
+ 8023        conical_surface                                          454
+ 8029        cylindrical_surface                                     4886
+ 8032        direction                                              70118
+ 8035        edge_curve                                             35984
+ 8036        edge_loop                                              17049
+ 8038        ellipse                                                  401
+ 8043        face_bound                                              3868
+ 8044        face_outer_bound                                       13181
+ 8053        line                                                   21636
+ 8055        manifold_solid_brep                                      122
+ 8061        oriented_closed_shell                                     12
+ 8062        oriented_edge                                          71968
+ 8072        plane                                                   4862
+ 8079        quasi_uniform_curve                                        5
+ 8093        spherical_surface                                        191
+ 8103        toroidal_surface                                         108
+ 8107        vector                                                 21636
+ 8110        vertex_point                                           23327
+ 8203        product_related_product_category                         131
+ 8206        application_context                                      131
+ 8207        product_context                                          131
+ 8209        product_definition_formation                             131
+ 8212        product_definition_context                               131
+ 8214        item_defined_transformation                              470
+ 8216        plane_angle_measure_with_unit                            131
+ 8219        dimensional_exponents                                    131
+ 8223        advanced_brep_shape_representation                       114
+ 8224        product                                                  131
+ 8228        product_definition_shape                                 601
+ 8230        advanced_face                                          13181
+ 8232        shape_representation                                     131
+ 8233        product_definition                                       131
+ 8240        shape_definition_representation                          131
+ 8249        uncertainty_measure_with_unit                            131
+ 8300        application_protocol_definition                          131
+ 8332        next_assembly_usage_occurrence                           470
+ 8333        context_dependent_shape_representation                   470
+ 8334        shape_representation_relationship                        114
+ 8503        colour_rgb                                                16
+ 8533        fill_area_style                                           19
+ 8534        fill_area_style_colour                                    19
+ 8574        presentation_style_assignment                             19
+ 8582        styled_item                                              126
+ 8584        surface_side_style                                        19
+ 8587        surface_style_fill_area                                   19
+ 8597        surface_style_usage                                       19
+ 8631        mechanical_design_geometric_presentation_representation         1
+ 8632        draughting_pre_defined_colour                              3
+ 8999        external_map                                            1125
+------------------------------------------------------------------------------
+                                                          Total     504915
+
+==============================================================================
+==============================================================================
+
+Error Summary:
+
+The following message was issued 1 time(s)
+Error in the API function: %s;
+Problem description: %s
+
+Information: 0
+Status:      0
+Warning:     1
+Error:       0
+Fatal:       0
+
+==============================================================================
+Elapsed Time:
+------------------------------------------------------------------------------
+Processor: 00:00:21
+Clock:     00:00:21
+==============================================================================

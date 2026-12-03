@@ -1,0 +1,12 @@
+# Ambiente completo (simulação + CAD + planta PDF)
+#   conda env create -f environment.yml && conda activate eox
+name: eox
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pythonocc-core=7.8.1
+  - simpy
+  - numpy
+  - pillow
+  - matplotlib
